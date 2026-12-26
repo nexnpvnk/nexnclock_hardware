@@ -6,24 +6,21 @@ from math import sqrt, sin, cos, radians
 import gmsh as g
 
 FLOOR = 0.4
-WALL = 0.6
+WALL = 0.80
 HEIGHT = 3.0
 SHIELD = 10.0
-OFFSET = 1.10  # Alternate pocket position for the full CAD tube envelope
 POCKET_D = 5.50
 POCKET_FLATS = 4.70
-HOLE_D = 1.10
+HOLE_D = 1.60
 PITCH = 3.0
 
-# Arc centres relative to R5. The panel is faceted, so leave a little
-# more room on the panel side than on the glass side.
+# Fixed reference curve for the panel-facing side of the light shield.
 CX, CY = 10.5, -16.7
-GLASS_R = 17.2
-GLASS_GAP = 0.04
-BEND_R = 1.2
+REFERENCE_R = 17.54
+REFERENCE_HALF = 0.30
 JOIN_X = 4.0
 END_ANGLE = 13.5
-BASE = Path(__file__).resolve().parent / "gl5528-holder"
+BASE = Path(__file__).resolve().parent / "gl5528-holder-e3-04"
 occ = g.model.occ
 
 
@@ -42,51 +39,51 @@ def prism(points, centres, z, height):
     return next(v for v in occ.extrude([(2, face)], 0, 0, height) if v[0] == 3)
 
 
-def profile(offset):
+def profile():
     """Return two edges of the screen and their arc centres, left to right."""
-    r = GLASS_R + GLASS_GAP + WALL / 2
+    r = REFERENCE_R
     a = radians(END_ANGLE)
     left, right = (-CX, CY), (CX, CY)
-    if offset:
-        # Original shield profile for tubes matching the Altium envelope.
-        d = r + BEND_R
-        b = sqrt(d*d - CX*CX)
-        mid = (0, CY+b)
-        centres = [left, mid, right]
+    # Follow the lower half of the centred GL5528 pocket. Blend back
+    # to each original lamp arc using an analytically tangent arc.
+    neck = POCKET_D / 2 + REFERENCE_HALF
+    nx = (JOIN_X - CX) / r
+    ny = sqrt(1 - nx*nx)
+    jy = CY + r*ny
+    blend = (JOIN_X**2 + jy**2 - neck**2) / (2*(neck + JOIN_X*nx + jy*ny))
+    u, v = JOIN_X - blend*nx, jy - blend*ny
+    centres = [left, (-u, v), (0, 0), (u, v), right]
 
-        def half(rad):
-            return [(CX - rad*sin(a), CY + rad*cos(a)),
-                    (CX * (1 - rad/d), CY + b*rad/d)]
-    else:
-        # Follow the lower half of the centred GL5528 pocket. Blend back
-        # to each original lamp arc using an analytically tangent arc.
-        neck = (POCKET_D + WALL) / 2
-        nx = (JOIN_X - CX) / r
-        ny = sqrt(1 - nx*nx)
-        jy = CY + r*ny
-        blend = (JOIN_X**2 + jy**2 - neck**2) / (2*(neck + JOIN_X*nx + jy*ny))
-        u, v = JOIN_X - blend*nx, jy - blend*ny
-        centres = [left, (-u, v), (0, 0), (u, v), right]
-
-        def half(rad):
-            k = (neck + r - rad) / (neck + blend)
-            return [(CX - rad*sin(a), CY + rad*cos(a)),
-                    (CX + rad*nx, CY + rad*ny), (u*k, v*k)]
+    def half(rad):
+        k = (neck + r - rad) / (neck + blend)
+        return [(CX - rad*sin(a), CY + rad*cos(a)),
+                (CX + rad*nx, CY + rad*ny), (u*k, v*k)]
 
     def edge(rad):
         side = half(rad)
         return [(-x, y) for x, y in side] + side[::-1]
 
-    return edge(r - WALL/2), edge(r + WALL/2), centres
+    # Freeze the pocket and panel side. Grow the screen toward the glass.
+    return edge(r + REFERENCE_HALF - WALL), edge(r + REFERENCE_HALF), centres
 
 
-def build(offset=False):
-    outer, inner, centres = profile(offset)
+def relieve_first_layer(result):
+    """Inset bottom perimeter and flare both hole mouths on the bed side."""
+    occ.synchronize()
+    bottom, = [f for f in g.model.getBoundary(result, oriented=False)
+               if occ.getBoundingBox(*f)[5] < 1e-5]
+    edges = [tag for _, tag in g.model.getBoundary([bottom], oriented=False)]
+    # 0.15 radial relief over the first 0.20 mm layer. This includes both bores.
+    return occ.chamfer([result[0][1]], edges, [bottom[1]] * len(edges),
+                       [0.15, 0.20] * len(edges))
+
+
+def build():
+    outer, inner, centres = profile()
     # The complete footprint is solid between the glass-facing curve and
     # the straight back. Only the pocket and the round lead holes are cut.
-    y = OFFSET if offset else 0
     h, r = POCKET_FLATS/2, POCKET_D/2
-    back = y + h + WALL
+    back = h + WALL
     end = outer[-1][0]
     outline = outer + [(end, back), (-end, back)]
     body = prism(outline, dict(enumerate(centres)), 0, HEIGHT)
@@ -95,11 +92,12 @@ def build(offset=False):
     screen = prism(outer + inner[::-1], arcs, HEIGHT, SHIELD - HEIGHT)
     solid, _ = occ.fuse([body], [screen])
     x = sqrt(r*r - h*h)
-    pocket = prism([(-x, y+h), (x, y+h), (x, y-h), (-x, y-h)],
-                   {1: (0, y), 3: (0, y)}, FLOOR, HEIGHT - FLOOR + 0.1)
+    pocket = prism([(-x, h), (x, h), (x, -h), (-x, -h)],
+                   {1: (0, 0), 3: (0, 0)}, FLOOR, HEIGHT - FLOOR + 0.1)
     holes = [(3, occ.addCylinder(cx, 0, -0.1, 0, 0, FLOOR+0.2, HOLE_D/2))
              for cx in (-PITCH/2, PITCH/2)]
     result, _ = occ.cut(solid, [pocket] + holes)
+    result = relieve_first_layer(result)
     occ.synchronize()
     assert len(result) == len(g.model.getEntities(3)) == 1
     # Remove auxiliary arc centres from the exported assembly.
@@ -109,8 +107,7 @@ def build(offset=False):
         occ.remove(unused)
         occ.synchronize()
     print("Volume (mm^3)", occ.getMass(*result[0]))
-    name = BASE.with_name(BASE.name + "-offset") if offset else BASE
-    step = name.with_suffix(".step")
+    step = BASE.with_suffix(".step")
     g.write(str(step))
     # OCCT 8 can leave the AP214 schema name blank. Declare it explicitly
     # for importers that require a schema, keeping the B-rep unchanged.
@@ -127,16 +124,14 @@ def build(offset=False):
     g.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
     g.option.setNumber("Mesh.Binary", 1)
     g.model.mesh.generate(2)
-    g.write(str(name.with_suffix(".stl")))
+    g.write(str(BASE.with_suffix(".stl")))
 
 
 if __name__ == "__main__":
     g.initialize()
     try:
         g.option.setNumber("General.Terminal", 0)
-        g.model.add("GL5528 holder")
+        g.model.add("GL5528 holder - Ender 3")
         build()
-        g.model.add("GL5528 holder - offset")
-        build(offset=True)
     finally:
         g.finalize()

@@ -1,35 +1,23 @@
-# GL5528 holder for R5 · Nexnclock One rev 1.0
+# GL5528 holder for R5 · Ender 3 · 0.4 mm nozzle · 0.2 mm layers
 
-Both versions have two round lead holes on the R5 pad centres and solid side sections running from the curved screen to the straight back edge. The open pocket faces the clear front panel. The screen shields the sensor from the NIXIE1 and NIXIE2 backlights.
+[STL for printing](gl5528-holder-e3-04.stl) · [STEP for CAD](gl5528-holder-e3-04.step) · [Cura profile](GL5528-Ender3-0.4-nozzle-0.2-layer.curaprofile)
 
-| Version | CAD | Print | Fit |
-| --- | --- | --- | --- |
-| Centred | [STEP](gl5528-holder.step) | [STL](gl5528-holder.stl) | Straight leads, smaller tube bases |
-| Offset | [STEP](gl5528-holder-offset.step) | [STL](gl5528-holder-offset.stl) | Original screen profile, formed leads |
+Place the origin at the midpoint of the R5 pad pair on the front of the rev 1.0 display PCB, at (128, 32.5) in [front panel coordinates](../nexnclock-front.dxf). +Y points toward the top edge of the board and +Z toward the viewer. The straight leads pass through the floor.
 
-![Centred holder and panel edge](gl5528-holder.png)
+The two holes have a 1.60 mm bore on the original 3 mm pitch. Their bed-side mouths open to 1.90 mm. The bottom perimeter also has a 0.15 mm relief over the first 0.20 mm of height to accommodate first-layer spread.
 
-## Dimensions and placement
+The pocket remains 5.50 × 4.70 mm and 2.60 mm deep. The back wall and the curved screen are 0.80 mm thick. The base is 3 mm high, including the 0.40 mm floor. The screen reaches 10 mm from the PCB.
 
-All dimensions are in millimetres. Place the origin at the midpoint of the R5 pad pair on the front of the PCB, at (128, 32.5) in [front panel coordinates](../nexnclock-front.dxf). +Y points toward the top edge of the board and +Z toward the viewer.
+**Check the real tubes before soldering.** The added 0.20 mm extends toward the glass. The shield clears the panel cutout but overlaps the nominal IN-12A glass in the Altium assembly by about 1.02 mm at the closest point. This design assumes smaller tubes. Dry-fit without loading the glass.
 
-| Feature | Value |
-| --- | --- |
-| Floor / screen thickness | 0.40 / 0.60 |
-| Solid base height / total screen height above PCB | 3.00 / 10.00 |
-| Pocket diameter / distance across flats / depth | 5.50 / 4.70 / 2.60 |
-| Two circular lead holes | Ø1.10 on 3.00 pitch, X = ±1.50, Y = 0 |
-| Overall X × Y × Z, centred | 12.95 × 6.30 × 10.00 |
-| Overall X × Y × Z, offset | 12.95 × 6.73 × 10.00 |
+## Cura 5.11
 
-The pocket follows the [GL5528 drawing](https://www.tinytronics.nl/product_files/000759_GL5528-datasheet.pdf) with 0.20 nominal clearance per side. Both versions clear the panel cutout in CAD. The top of the base touches the underside of the panel at Z = 3.00.
+1. Select the Creality Ender-3 / Ender-3 v2 with a 0.4 mm nozzle. Import the [Cura profile](GL5528-Ender3-0.4-nozzle-0.2-layer.curaprofile) under Preferences → Profiles → Import and select it.
+2. Keep the flat base on the bed at 100% scale. Use opaque black material. Check the temperatures and cooling for your filament. The profile leaves temperatures to the selected material and printer settings.
+3. Preview the first two layers for both holes and check the thin wall above the base. The profile uses a 0.20 mm first layer and regular layers, 0.40 mm line width, two walls, 100% infill, a skirt and no supports. First-layer speed is 12 mm/s, outer wall speed 16 mm/s.
 
-## Trial fit
+![Toolpaths from the centred model](layers.png)
 
-**Centred** keeps the pocket at the R5 midpoint. The shield wraps around the lower edge of the pocket and rejoins the original arcs on both sides. It overlaps the nominal glass envelope in the Altium IN-12A model by about 0.82 near each shoulder. Check the actual tubes with the empty holder before soldering.
+CuraEngine 5.11 produced 50 layers in the test slice. The floor spans two layers and the base spans 15. Each of the remaining 35 layers has a continuous loop with two passes across the shield. The illustration shows selected extrusion paths. Actual print fit depends on calibration and the tube envelopes.
 
-**Offset** retains the original screen and shifts the pocket 1.10 toward the top edge. The back extends 0.55 beyond the front panel. The round holes remain aligned with R5. Form the leads to reach the holes and check sensor height before assembly. Nominal minimum gaps are 0.040 to the glass and 0.038 to the panel cut edge.
-
-Print bottom down in opaque matte black material without supports. For fully dense sides, set the slicer to 100% infill. Check both bores and the continuous 0.60 screen in the layer preview. Dry-fit without loading the glass. Physical fit and light attenuation have not been tested.
-
-To regenerate both STEP and STL pairs, install the Python package `gmsh==5.0.0` and run [build.py](build.py) with Python 3.
+To regenerate the STEP and STL files, install the Python package `gmsh==5.0.0` and run [build.py](build.py) with Python 3.
